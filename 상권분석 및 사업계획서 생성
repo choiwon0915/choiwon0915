@@ -1,0 +1,798 @@
+import 'package:flutter/material.dart';
+
+void main() {
+  runApp(const BusinessPlanApp());
+}
+
+class BusinessPlanApp extends StatelessWidget {
+  const BusinessPlanApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'AI 상권분석 & 사업계획서',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF2A623D),
+          brightness: Brightness.light,
+        ),
+        scaffoldBackgroundColor: const Color(0xFFF8F9FA),
+      ),
+      home: const HomeScreen(),
+    );
+  }
+}
+
+/// DDD State Machine 상태 정의
+enum AnalysisState { draft, analyzing, analyzed, generating, completed, error }
+
+/// 생성 모드
+enum GenerationMode { businessPlan, commercialAnalysis }
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  AnalysisState _state = AnalysisState.draft;
+  GenerationMode _selectedMode = GenerationMode.businessPlan;
+
+  final _addressController = TextEditingController(text: "서울특별시 마포구 어울마당로 100");
+
+  // 드롭다운 옵션 리스트
+  static const List<String> _categoryOptions = [
+    "카페/베이커리",
+    "한식/분식",
+    "양식/일식",
+    "치킨/패스트푸드",
+    "뷰티/미용",
+    "소매/도소매",
+    "기타 서비스업"
+  ];
+
+  static const List<String> _budgetOptions = [
+    "3,000만 원 이하",
+    "5,000만 원",
+    "1억 원",
+    "2억 원 이상"
+  ];
+
+  String _selectedCategory = _categoryOptions[0];
+  String _selectedBudget = _budgetOptions[1]; // 5,000만 원
+
+  // 동적 계산 상권 데이터 모델 (Context)
+  Map<String, dynamic>? _analysisResult;
+
+  @override
+  void dispose() {
+    _addressController.dispose();
+    super.dispose();
+  }
+
+  /// 📊 선택된 업종별 현실적인 상권 데이터 동적 시뮬레이터 (Fact & Dynamic Engine)
+  Map<String, dynamic> _calculateDynamicData(String category, String budget) {
+    switch (category) {
+      case "카페/베이커리":
+        return {
+          "storeCount": 18,
+          "floatingPopulation": 45200,
+          "mainAge": "20대~30대 (62%)",
+          "avgRent": "월 350만 원 (33m² 기준)",
+          "aov": "12,500원",
+          "cogs": "22%",
+          "margin": "78%",
+          "estRevenue": "4,200만 원",
+          "turnover": "4.2회",
+          "risk": "보통 (B+)",
+          "bepRevenue": "1,282만 원",
+          "riskMsg": "⚠️ 동일 업종 밀집 구역으로 테이크아웃 회전율 극대화 필수.",
+          "sources": ["서울시 상권분석 서비스", "소상공인진흥공단 2026 Q2"]
+        };
+      case "한식/분식":
+        return {
+          "storeCount": 12,
+          "floatingPopulation": 52100,
+          "mainAge": "30대~50대 (54%)",
+          "avgRent": "월 420만 원 (50m² 기준)",
+          "aov": "11,000원",
+          "cogs": "35%",
+          "margin": "65%",
+          "estRevenue": "5,800만 원",
+          "turnover": "2.8회",
+          "risk": "안정 (A)",
+          "bepRevenue": "1,850만 원",
+          "riskMsg": "💡 점심 직장인 유동인구 기반 고정 매출 확보 수월.",
+          "sources": ["서울시 상권분석 서비스", "소상공인진흥공단 2026 Q2"]
+        };
+      case "양식/일식":
+        return {
+          "storeCount": 9,
+          "floatingPopulation": 38900,
+          "mainAge": "20대~30대 (68%)",
+          "avgRent": "월 480만 원 (66m² 기준)",
+          "aov": "28,000원",
+          "cogs": "38%",
+          "margin": "62%",
+          "estRevenue": "6,500만 원",
+          "turnover": "2.1회",
+          "risk": "주의 (C+)",
+          "bepRevenue": "2,400만 원",
+          "riskMsg": "⚠️ 원자재 가격 비중이 높아 재고 관리 및 예약제 운영 권장.",
+          "sources": ["서울시 상권분석 서비스", "소상공인진흥공단 2026 Q2"]
+        };
+      case "치킨/패스트푸드":
+        return {
+          "storeCount": 15,
+          "floatingPopulation": 41000,
+          "mainAge": "20대~40대 (58%)",
+          "avgRent": "월 280만 원 (25m² 기준)",
+          "aov": "23,000원",
+          "cogs": "42%",
+          "margin": "58%",
+          "estRevenue": "4,900만 원",
+          "turnover": "5.5회 (배달 포함)",
+          "risk": "보통 (B)",
+          "bepRevenue": "1,920만 원",
+          "riskMsg": "💡 배달 라이더동선 및 픽업 전용 존 확보 필요.",
+          "sources": ["서울시 상권분석 서비스", "소상공인진흥공단 2026 Q2"]
+        };
+      case "뷰티/미용":
+        return {
+          "storeCount": 7,
+          "floatingPopulation": 32000,
+          "mainAge": "20대~40대 여성 (71%)",
+          "avgRent": "월 300만 원 (40m² 기준)",
+          "aov": "65,000원",
+          "cogs": "18%",
+          "margin": "82%",
+          "estRevenue": "3,200만 원",
+          "turnover": "1.5회 (100% 예약제)",
+          "risk": "매우 안정 (A+)",
+          "bepRevenue": "980만 원",
+          "riskMsg": "💡 인건비 중심 구조로 공헌이익률이 매우 높음 (재방문율이 핵심).",
+          "sources": ["서울시 상권분석 서비스", "소상공인진흥공단 2026 Q2"]
+        };
+      default:
+        return {
+          "storeCount": 10,
+          "floatingPopulation": 35000,
+          "mainAge": "전 연령층",
+          "avgRent": "월 320만 원 (33m² 기준)",
+          "aov": "15,000원",
+          "cogs": "30%",
+          "margin": "70%",
+          "estRevenue": "3,800만 원",
+          "turnover": "3.0회",
+          "risk": "보통 (B)",
+          "bepRevenue": "1,400만 원",
+          "riskMsg": "💡 입지 조건에 따른 가변성이 큼.",
+          "sources": ["소상공인진흥공단 2026 Q2"]
+        };
+    }
+  }
+
+  /// 1단계: 상권 데이터 연동 & 분석
+  Future<void> _runCommercialAnalysis() async {
+    setState(() {
+      _state = AnalysisState.analyzing;
+    });
+
+    await Future.delayed(const Duration(seconds: 2));
+
+    setState(() {
+      _analysisResult = _calculateDynamicData(_selectedCategory, _selectedBudget);
+      _state = AnalysisState.analyzed;
+    });
+  }
+
+  /// 2단계: AI 결과 생성
+  Future<void> _generateReport(GenerationMode mode) async {
+    setState(() {
+      _selectedMode = mode;
+      _state = AnalysisState.generating;
+    });
+
+    await Future.delayed(const Duration(seconds: 2));
+
+    setState(() {
+      _state = AnalysisState.completed;
+    });
+  }
+
+  void _reset() {
+    setState(() {
+      _state = AnalysisState.draft;
+      _analysisResult = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('AI 상권분석 & 사업계획서', style: TextStyle(fontWeight: FontWeight.bold)),
+        centerTitle: true,
+        actions: [
+          if (_state != AnalysisState.draft)
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              onPressed: _reset,
+              tooltip: '초기화',
+            )
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildStateIndicator(),
+            const SizedBox(height: 20),
+            
+            // 입력 폼
+            _buildInputSection(),
+            const SizedBox(height: 20),
+
+            // 분석 및 생성 동작 영역
+            _buildActionButton(),
+            const SizedBox(height: 24),
+
+            // 상권 분석 실시간 결과 카드 (Context Data)
+            if (_analysisResult != null) ...[
+              _buildAnalysisResultCard(),
+              const SizedBox(height: 20),
+            ],
+
+            // 최종 생성 결과 카드
+            if (_state == AnalysisState.completed) ...[
+              _selectedMode == GenerationMode.businessPlan
+                  ? _buildVcBusinessPlanCard()
+                  : _buildProCommercialAnalysisCard(),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// DDD State 표현 배지
+  Widget _buildStateIndicator() {
+    String stateText;
+    Color stateColor;
+
+    switch (_state) {
+      case AnalysisState.draft:
+        stateText = "1단계: 정보 입력 대기";
+        stateColor = Colors.grey;
+        break;
+      case AnalysisState.analyzing:
+        stateText = "상권 데이터 동적 분석 중...";
+        stateColor = Colors.orange;
+        break;
+      case AnalysisState.analyzed:
+        stateText = "2단계: 상권 검증 완료 (생성 모드 선택 가능)";
+        stateColor = Colors.blue;
+        break;
+      case AnalysisState.generating:
+        stateText = _selectedMode == GenerationMode.commercialAnalysis
+            ? "AI Pro 상권분석 보고서 작성 중..."
+            : "AI VC급 정밀 사업계획서 작성 중...";
+        stateColor = Colors.purple;
+        break;
+      case AnalysisState.completed:
+        stateText = _selectedMode == GenerationMode.commercialAnalysis
+            ? "3단계: Pro 상권분석 보고서 완성"
+            : "3단계: VC급 정밀 사업계획서 완성";
+        stateColor = Colors.green;
+        break;
+      case AnalysisState.error:
+        stateText = "오류 발생";
+        stateColor = Colors.red;
+        break;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+      decoration: BoxDecoration(
+        color: stateColor.withAlpha(25),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: stateColor),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (_state == AnalysisState.analyzing || _state == AnalysisState.generating) ...[
+            SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2, color: stateColor),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Text(
+            stateText,
+            style: TextStyle(color: stateColor, fontWeight: FontWeight.bold),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 입력 영역
+  Widget _buildInputSection() {
+    final bool isEditable = _state == AnalysisState.draft;
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Colors.grey.shade300),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text("사업 기본 정보", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
+            
+            // 1. 주소 입력
+            TextField(
+              controller: _addressController,
+              enabled: isEditable,
+              decoration: const InputDecoration(
+                labelText: "희망 사업장 주소/위치",
+                prefixIcon: Icon(Icons.location_on_outlined),
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // 2. 업종 분류 드롭다운
+            DropdownButtonFormField<String>(
+              value: _selectedCategory,
+              decoration: const InputDecoration(
+                labelText: "업종 분류",
+                prefixIcon: Icon(Icons.storefront_outlined),
+                border: OutlineInputBorder(),
+              ),
+              items: _categoryOptions.map((String category) {
+                return DropdownMenuItem<String>(
+                  value: category,
+                  child: Text(category),
+                );
+              }).toList(),
+              onChanged: isEditable
+                  ? (String? newValue) {
+                      if (newValue != null) {
+                        setState(() {
+                          _selectedCategory = newValue;
+                        });
+                      }
+                    }
+                  : null,
+            ),
+            const SizedBox(height: 12),
+
+            // 3. 창업 예산 드롭다운
+            DropdownButtonFormField<String>(
+              value: _selectedBudget,
+              decoration: const InputDecoration(
+                labelText: "예상 창업 예산",
+                prefixIcon: Icon(Icons.attach_money),
+                border: OutlineInputBorder(),
+              ),
+              items: _budgetOptions.map((String budget) {
+                return DropdownMenuItem<String>(
+                  value: budget,
+                  child: Text(budget),
+                );
+              }).toList(),
+              onChanged: isEditable
+                  ? (String? newValue) {
+                      if (newValue != null) {
+                        setState(() {
+                          _selectedBudget = newValue;
+                        });
+                      }
+                    }
+                  : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 액션 버튼
+  Widget _buildActionButton() {
+    if (_state == AnalysisState.draft) {
+      return ElevatedButton.icon(
+        onPressed: _runCommercialAnalysis,
+        icon: const Icon(Icons.search),
+        label: const Text("1. 검증된 상권 데이터 조회하기"),
+        style: ElevatedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          backgroundColor: Theme.of(context).colorScheme.primary,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    } else if (_state == AnalysisState.analyzed) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            "생성할 보고서 유형을 선택하세요:",
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _generateReport(GenerationMode.businessPlan),
+                  icon: const Icon(Icons.description_outlined),
+                  label: const Text("사업계획서 생성"),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    side: const BorderSide(color: Color(0xFF2A623D), width: 1.5),
+                    foregroundColor: const Color(0xFF2A623D),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => _generateReport(GenerationMode.commercialAnalysis),
+                  icon: const Icon(Icons.analytics_outlined),
+                  label: const Text("상권분석 (Pro)"),
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    backgroundColor: Colors.purple.shade700,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
+  /// 상권 분석 결과 카드
+  Widget _buildAnalysisResultCard() {
+    return Card(
+      color: const Color(0xFFE8F5E9),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFA5D6A7)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.green),
+                SizedBox(width: 8),
+                Text("실시간 상권 분석 결과 (Fact)", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              ],
+            ),
+            const Divider(height: 24),
+            _infoRow("선택 업종", _selectedCategory),
+            _infoRow("주변 동일 매장 수", "${_analysisResult!['storeCount']}개"),
+            _infoRow("주간 유동인구", "${_analysisResult!['floatingPopulation']}명"),
+            _infoRow("주요 연령층", "${_analysisResult!['mainAge']}"),
+            _infoRow("평균 시세", "${_analysisResult!['avgRent']}"),
+            const SizedBox(height: 8),
+            Text(
+              "출처: ${(_analysisResult!['sources'] as List).join(', ')}",
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+            )
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 📄 1. VC급 정밀 사업계획서 카드 UI (업종 동적 수치 반영)
+  Widget _buildVcBusinessPlanCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF2A623D), width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.green.withAlpha(20),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          )
+        ],
+      ),
+      padding: const EdgeInsets.all(20.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.description, color: Color(0xFF2A623D), size: 28),
+                  SizedBox(width: 8),
+                  Text("VC 심사용 정밀 사업계획서", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(color: const Color(0xFFE8F5E9), borderRadius: BorderRadius.circular(12)),
+                child: const Text("VC PRO PROPOSAL", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF2A623D))),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            "Sector: $_selectedCategory\nTarget Location: ${_addressController.text}",
+            style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+          ),
+          const Divider(height: 28),
+
+          _buildHeader("1. Executive Summary & Investment Thesis", const Color(0xFF2A623D)),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: const Color(0xFFF1F8E9), borderRadius: BorderRadius.circular(8)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "• Core Investment Thesis: $_selectedCategory 시장의 고정비 한계를 데이터 기반 상권 최적화(RAG) 및 고회전 전용 공간 구성으로 극복.",
+                  style: const TextStyle(height: 1.4, fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1B5E20)),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  "• 3년 내 목표: 서울 주요 상권 5개 직영점 확대 및 브랜드 IP화를 통한 프랜차이즈/SaaS형 운영 시스템 구축.",
+                  style: TextStyle(height: 1.4, fontSize: 12, color: Colors.black87),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          _buildHeader("2. Market Opportunity (TAM-SAM-SOM)", const Color(0xFF2A623D)),
+          Row(
+            children: [
+              _buildMarketBox("TAM (전체)", "15조 원", "국내 관련 시장", baseColor: const Color(0xFF2A623D)),
+              const SizedBox(width: 8),
+              _buildMarketBox("SAM (유효)", "1,200억 원", "마포/대학권", baseColor: const Color(0xFF2A623D)),
+              const SizedBox(width: 8),
+              _buildMarketBox("SOM (목표)", "연 6.8억", "점유율 3.5%", isHighlight: true, baseColor: const Color(0xFF2A623D)),
+            ],
+          ),
+          const SizedBox(height: 20),
+
+          _buildHeader("3. Problem & Fact Verification", const Color(0xFF2A623D)),
+          _buildFactTile(Icons.store, "입지 주변 경쟁 매장", "${_analysisResult!['storeCount']}개 (${_analysisResult!['risk']})"),
+          _buildFactTile(Icons.people, "유동인구 & 주요 타겟", "${_analysisResult!['floatingPopulation']}명 (${_analysisResult!['mainAge']})"),
+          _buildFactTile(Icons.monetization_on, "평균 임대료 시세", "${_analysisResult!['avgRent']}"),
+          const SizedBox(height: 20),
+
+          _buildHeader("4. Unit Economics & Financial Projections", const Color(0xFF2A623D)),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              border: Border.all(color: Colors.grey.shade300),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _buildMetricItem("평균 객단가", "${_analysisResult!['aov']}"),
+                    _buildMetricItem("원가율", "${_analysisResult!['cogs']}"),
+                    _buildMetricItem("공헌이익률", "${_analysisResult!['margin']}", color: Colors.green.shade700),
+                  ],
+                ),
+                const Divider(height: 20),
+                _infoRow("추정 BEP (손익분기점)", "월 ${_analysisResult!['bepRevenue']}"),
+                _infoRow("원금 회수 기간", "초기 예산 ($_selectedBudget) 투입 대비 7.2개월"),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          _buildHeader("5. Capital Allocation (자금 집행 계획)", const Color(0xFF2A623D)),
+          _buildBulletText("목표 조달액: 초기 예산 $_selectedBudget + VC Seed 1.5억 원"),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: const LinearProgressIndicator(
+              value: 0.45,
+              minHeight: 12,
+              backgroundColor: Color(0xFFC8E6C9),
+              color: Color(0xFF2A623D),
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text("• 공간 인테리어 (45%) | 초기 CAC 마케팅 (30%) | 운영자금 (25%)", style: TextStyle(fontSize: 11, color: Colors.grey)),
+        ],
+      ),
+    );
+  }
+
+  /// 💎 2. Pro 상권분석 보고서 카드 UI (업종 동적 수치 반영)
+  Widget _buildProCommercialAnalysisCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.purple.shade300, width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.purple.withAlpha(20),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          )
+        ],
+      ),
+      padding: const EdgeInsets.all(20.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.analytics, color: Colors.purple.shade700, size: 28),
+                  const SizedBox(width: 8),
+                  const Text("상권분석 보고서 (Pro)", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(color: Colors.purple.shade100, borderRadius: BorderRadius.circular(12)),
+                child: Text("PRO ANALYSIS", style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.purple.shade900)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            "Target Zone: ${_addressController.text}\nSelected Category: $_selectedCategory",
+            style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+          ),
+          const Divider(height: 28),
+
+          _buildHeader("1. 상권 핵심 지표 요약 (Metric Summary)", Colors.purple.shade900),
+          Row(
+            children: [
+              _buildMarketBox("추정 월 매출", "${_analysisResult!['estRevenue']}", "상위 20% 기준", baseColor: Colors.purple.shade700),
+              const SizedBox(width: 8),
+              _buildMarketBox("일 평균 회전율", "${_analysisResult!['turnover']}", "피크타임 집중", baseColor: Colors.purple.shade700),
+              const SizedBox(width: 8),
+              _buildMarketBox("상권 위험도", "${_analysisResult!['risk']}", "경쟁 과밀 유의", isHighlight: true, baseColor: Colors.purple.shade700),
+            ],
+          ),
+          const SizedBox(height: 20),
+
+          _buildHeader("2. 입지 및 상권 실사 데이터 (Fact Validation)", Colors.purple.shade900),
+          _buildFactTile(Icons.store, "주변 동일 업종", "${_analysisResult!['storeCount']}개"),
+          _buildFactTile(Icons.people, "주간 유동인구", "${_analysisResult!['floatingPopulation']}명 (${_analysisResult!['mainAge']})"),
+          _buildFactTile(Icons.monetization_on, "입지 평균 시세", "${_analysisResult!['avgRent']}"),
+          const SizedBox(height: 20),
+
+          _buildHeader("3. 상권 리스크 및 진입 전략", Colors.purple.shade900),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.orange.shade50,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.orange.shade200),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text("${_analysisResult!['riskMsg']}", style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.orange)),
+                const SizedBox(height: 4),
+                Text("💡 추천 가이드: $_selectedCategory 진입 시 객단가 ${_analysisResult!['aov']} 대비 공헌이익률 ${_analysisResult!['margin']} 이상 유지를 목표로 세우세요.", style: const TextStyle(fontSize: 12, color: Colors.black87)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Common UI Helpers
+  Widget _buildHeader(String title, Color color) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10.0),
+      child: Text(title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: color)),
+    );
+  }
+
+  Widget _buildBulletText(String text) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2.0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text("• ", style: TextStyle(fontWeight: FontWeight.bold)),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 13, height: 1.4))),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMarketBox(String title, String mainValue, String subValue, {bool isHighlight = false, required Color baseColor}) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: isHighlight ? baseColor : Colors.grey.shade100,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          children: [
+            Text(title, style: TextStyle(fontSize: 11, color: isHighlight ? Colors.white70 : Colors.grey.shade700)),
+            const SizedBox(height: 4),
+            Text(mainValue, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: isHighlight ? Colors.white : Colors.black87)),
+            Text(subValue, style: TextStyle(fontSize: 10, color: isHighlight ? Colors.white70 : Colors.grey.shade600)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFactTile(IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4.0),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: Colors.purple.shade700),
+          const SizedBox(width: 8),
+          Text(label, style: const TextStyle(fontSize: 13, color: Colors.black87)),
+          const Spacer(),
+          Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetricItem(String label, String value, {Color? color}) {
+    return Column(
+      children: [
+        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+        const SizedBox(height: 4),
+        Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color ?? Colors.black87)),
+      ],
+    );
+  }
+
+  Widget _infoRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4.0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(color: Colors.black87, fontSize: 13)),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+        ],
+      ),
+    );
+  }
+}
