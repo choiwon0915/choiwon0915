@@ -1,0 +1,122 @@
+-- 1. 데이터베이스 생성 및 선택 (이미 만들어져 있어도 에러 없이 넘어감)
+CREATE DATABASE IF NOT EXISTS medicare DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE medicare;
+
+-- 2. 회원 테이블 (users) - 중심 엔티티
+CREATE TABLE users (
+    user_id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '회원ID',
+    name VARCHAR(50) NOT NULL COMMENT '이름',
+    birth_date DATE NOT NULL COMMENT '생년월일',
+    phone VARCHAR(20) NOT NULL UNIQUE COMMENT '전화번호',
+    login_id VARCHAR(50) NOT NULL UNIQUE COMMENT '아이디',
+    password VARCHAR(100) NOT NULL COMMENT '비밀번호',
+    blood_type VARCHAR(10) NULL COMMENT '혈액형',
+    allergy VARCHAR(200) NULL COMMENT '특이 알러지',
+    managed_disease VARCHAR(100) NULL COMMENT '관리질환',
+    guardian_name VARCHAR(50) NULL COMMENT '보호자 성명',
+    guardian_relation VARCHAR(30) NULL COMMENT '보호자 관계',
+    guardian_phone VARCHAR(20) NULL COMMENT '보호자 전화번호',
+    guardian_alert_yn BOOLEAN NOT NULL DEFAULT FALSE COMMENT '보호자알림동의여부',
+    widget_config VARCHAR(200) NULL COMMENT '맞춤위젯설정',
+    points INT NOT NULL DEFAULT 0 COMMENT '보유포인트',
+    emr_linked BOOLEAN NOT NULL DEFAULT FALSE COMMENT 'EMR 연동여부',
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '최종수정일시'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='회원';
+
+-- 3. 건강리포트 테이블 (inbody_reports)
+CREATE TABLE inbody_reports (
+    report_id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '리포트ID',
+    user_id BIGINT NOT NULL COMMENT '회원ID',
+    health_score SMALLINT NULL COMMENT '종합건강점수',
+    weight DECIMAL(5,2) NULL COMMENT '체중(kg)',
+    skeletal_muscle DECIMAL(5,2) NULL COMMENT '골격근(kg)',
+    body_fat DECIMAL(5,2) NULL COMMENT '체지방(kg)',
+    est_hba1c DECIMAL(4,2) NULL COMMENT '당화혈색소추정치',
+    monthly_adherence DECIMAL(5,2) NULL COMMENT '월간복약순응도(%)',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '생성일시',
+    CONSTRAINT fk_inbody_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='건강리포트';
+
+-- 4. 식단기록 테이블 (diet_logs)
+CREATE TABLE diet_logs (
+    diet_id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '식단ID',
+    user_id BIGINT NOT NULL COMMENT '회원ID',
+    meal_type VARCHAR(20) NOT NULL COMMENT '식사구분',
+    menu_summary VARCHAR(500) NULL COMMENT '메뉴요약',
+    intake_kcal INT NULL COMMENT '섭취칼로리',
+    nutrition_info TEXT NULL COMMENT '영양성분정보',
+    recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '기록일시',
+    CONSTRAINT fk_diet_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='식단기록';
+
+-- 5. 실비청구 테이블 (insurance_claims)
+CREATE TABLE insurance_claims (
+    claim_id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '청구ID',
+    user_id BIGINT NOT NULL COMMENT '회원ID',
+    facility_name VARCHAR(100) NOT NULL COMMENT '병원약국명',
+    claim_amount INT NOT NULL COMMENT '청구금액',
+    claim_status VARCHAR(20) NOT NULL DEFAULT 'REQ' COMMENT '청구상태',
+    supplement_reason VARCHAR(500) NULL COMMENT '보완사유',
+    is_masked BOOLEAN NOT NULL DEFAULT FALSE COMMENT '마스킹여부',
+    claimed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '청구일시',
+    CONSTRAINT fk_claims_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='실비청구';
+
+-- 6. 리워드내역 테이블 (reward_logs)
+CREATE TABLE reward_logs (
+    reward_id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '리워드ID',
+    user_id BIGINT NOT NULL COMMENT '회원ID',
+    usage_detail VARCHAR(200) NULL COMMENT '사용내역',
+    earn_detail VARCHAR(200) NULL COMMENT '적립내역',
+    category VARCHAR(50) NOT NULL COMMENT '카테고리',
+    point_delta INT NOT NULL COMMENT '변동포인트',
+    processed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '처리일시',
+    CONSTRAINT fk_reward_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='리워드내역';
+
+-- 7. 처방약등록 테이블 (medications)
+CREATE TABLE medications (
+    medication_id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '처방약ID',
+    user_id BIGINT NOT NULL COMMENT '회원ID',
+    drug_name VARCHAR(100) NOT NULL COMMENT '약품명',
+    dose_time TIME NOT NULL COMMENT '복용시간',
+    reg_method VARCHAR(20) NOT NULL COMMENT '등록방식',
+    CONSTRAINT fk_medications_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='처방약등록';
+
+-- 8. 복약이력 AR인증 테이블 (medi_logs) - 식별 관계 복합키 적용
+CREATE TABLE medi_logs (
+    med_log_id BIGINT AUTO_INCREMENT COMMENT '복약ID',
+    medication_id BIGINT NOT NULL COMMENT '처방약ID',
+    ar_match_rate DECIMAL(5,2) NULL COMMENT 'AR일치율(%)',
+    discomfort_memo VARCHAR(500) NULL COMMENT '불편증상메모',
+    earned_points INT NOT NULL DEFAULT 0 COMMENT '적립포인트',
+    dosed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '복용일시',
+    PRIMARY KEY (med_log_id, medication_id),
+    CONSTRAINT fk_medilogs_medication FOREIGN KEY (medication_id) REFERENCES medications(medication_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='복약이력 AR인증';
+
+-- 9. AI보장진단 테이블 (ai_diagnoses)
+CREATE TABLE ai_diagnoses (
+    diagnosis_id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '진단ID',
+    user_id BIGINT NOT NULL COMMENT '회원ID',
+    current_premium INT NULL COMMENT '현재월보험료',
+    saving_amount INT NULL COMMENT '절감가능금액',
+    over_coverage_items TEXT NULL COMMENT '과잉보장항목',
+    coverage_gap_items TEXT NULL COMMENT '보장공백항목',
+    analysis_basis TEXT NULL COMMENT '분석근거',
+    diagnosed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '진단일시',
+    CONSTRAINT fk_diagnoses_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='AI보장진단';
+
+-- 10. 맞춤상품비교 테이블 (recommended_plans)
+CREATE TABLE recommended_plans (
+    plan_id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '상품ID',
+    diagnosis_id BIGINT NOT NULL COMMENT '진단ID',
+    insurer_name VARCHAR(50) NOT NULL COMMENT '보험사명',
+    plan_name VARCHAR(100) NOT NULL COMMENT '상품명',
+    curation_tag VARCHAR(200) NULL COMMENT '큐레이션태그',
+    monthly_premium INT NOT NULL COMMENT '월보험료',
+    tm_blocked BOOLEAN NOT NULL DEFAULT TRUE COMMENT '전화영업차단여부',
+    CONSTRAINT fk_plans_diagnosis FOREIGN KEY (diagnosis_id) REFERENCES ai_diagnoses(diagnosis_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='맞춤상품비교';
